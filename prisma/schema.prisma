@@ -1,0 +1,125 @@
+// Equinext Strategies — data model
+// Dev: SQLite (zero-install). Prod: switch provider to "postgresql".
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // change to "postgresql" for production
+  url      = env("DATABASE_URL")
+}
+
+/// A tradeable equity with fundamentals (scraped from screener.in / rupeevest).
+model Stock {
+  id            String   @id @default(cuid())
+  symbol        String   @unique // e.g. "TCS", "HDFCBANK"
+  name          String
+  exchange      String   @default("NSE")
+  sector        String?
+  industry      String?
+
+  // Price / market
+  currentPrice  Float?
+  marketCap     Float?   // in INR crores
+  high52w       Float?
+  low52w        Float?
+  volume        Float?
+
+  // Fundamentals
+  peRatio       Float?
+  pbRatio       Float?
+  eps           Float?
+  bookValue     Float?
+  faceValue     Float?
+  dividendYield Float?
+  roe           Float?   // %
+  roce          Float?   // %
+  debtToEquity  Float?
+  promoterHold  Float?   // %
+
+  // Returns (%)
+  return1y      Float?
+  return3y      Float?
+  return5y      Float?
+
+  about         String?
+  logoUrl       String?
+  source        String   @default("seed") // screener | rupeevest | seed | manual
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  constituents  BasketConstituent[]
+
+  @@index([sector])
+}
+
+/// Thematic grouping for baskets (e.g. "Thematic", "Dividend", "Large Cap").
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  baskets     Basket[]
+}
+
+/// A curated basket of stocks offered as a product (smallcase-style).
+model Basket {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  tagline         String?
+  description     String   // short
+  longDescription String?  // full investment thesis
+  rationale       String?  // why these stocks / methodology
+
+  riskLevel       String   @default("Moderate") // Low | Moderate | High
+  minInvestment   Float    @default(0) // INR
+  rebalance       String   @default("Quarterly")
+
+  // Performance metrics (%)
+  cagr            Float?
+  return1y        Float?
+  return3y        Float?
+  volatility      Float?
+
+  featured        Boolean  @default(false)
+  published       Boolean  @default(true)
+  coverImage      String?
+
+  categoryId      String?
+  category        Category? @relation(fields: [categoryId], references: [id])
+
+  constituents    BasketConstituent[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([categoryId])
+}
+
+/// Join: which stocks are in a basket and at what weight (%).
+model BasketConstituent {
+  id       String @id @default(cuid())
+  basketId String
+  stockId  String
+  weight   Float  @default(0) // percentage 0-100
+  reason   String? // why this stock is held in THIS basket (shown in the "Why these stocks" tab / info popover)
+
+  basket   Basket @relation(fields: [basketId], references: [id], onDelete: Cascade)
+  stock    Stock  @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@unique([basketId, stockId])
+  @@index([basketId])
+  @@index([stockId])
+}
+
+/// Lead / interest capture from the marketing site.
+model Lead {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  basketId  String?
+  message   String?
+  createdAt DateTime @default(now())
+}
